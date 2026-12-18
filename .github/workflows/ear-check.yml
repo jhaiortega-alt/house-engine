@@ -1,0 +1,33 @@
+name: ear-check
+on:
+  workflow_dispatch:
+jobs:
+  listen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          pip install -q "faster-whisper==1.0.3" "av==12.3.0" requests
+      - name: Capture 45 seconds of Radio 143
+        run: |
+          ffmpeg -v error -i https://live.tambayan.app/radio143.mp3 -t 45 -ar 16000 -ac 1 capture.wav
+          ls -la capture.wav
+      - name: Transcribe what Tala is saying
+        run: |
+          python3 - <<'EOF' >> $GITHUB_STEP_SUMMARY
+          import time
+          from faster_whisper import WhisperModel
+          t0 = time.time()
+          model = WhisperModel("base", device="cpu", compute_type="int8")
+          segments, info = model.transcribe("capture.wav")
+          text = " ".join(s.text for s in segments).strip()
+          print("## Ear check — Radio 143, live door")
+          print(f"Detected language: {info.language} (probability {info.language_probability:.2f})")
+          print("### Transcript of the last 45 seconds")
+          print(text if text else "(no speech heard — music only)")
+          print(f"Elapsed: {time.time()-t0:.1f}s on CPU (base model)")
+          EOF
