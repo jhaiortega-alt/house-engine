@@ -17,7 +17,7 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg espeak-ng > /dev/null
-          pip install -q "faster-whisper==1.0.3" "av==12.3.0"
+          pip install -q "faster-whisper==1.0.3" "av==12.3.0" requests
       - name: Make samples
         run: |
           ffmpeg -v error -f lavfi -i "sine=frequency=440:duration=3" -af "volume=0.25" -ar 16000 -ac 1 tone.wav
