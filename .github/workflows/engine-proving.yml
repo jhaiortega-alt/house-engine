@@ -1,0 +1,41 @@
+name: engine-proving
+on:
+  workflow_dispatch:
+jobs:
+  prove:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Runner specs
+        run: |
+          echo "## Engine proving run" >> $GITHUB_STEP_SUMMARY
+          echo "- CPU cores: $(nproc)" >> $GITHUB_STEP_SUMMARY
+          echo "- RAM: $(free -h | awk '/^Mem:/{print $2}')" >> $GITHUB_STEP_SUMMARY
+          echo "- Disk: $(df -h / | awk 'NR==2{print $2}')" >> $GITHUB_STEP_SUMMARY
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg espeak-ng > /dev/null
+          pip install -q faster-whisper
+      - name: Make samples
+        run: |
+          ffmpeg -v error -f lavfi -i "sine=frequency=440:duration=3" -af "volume=0.25" -ar 16000 -ac 1 tone.wav
+          espeak-ng -w speech.wav "Radio 143, the voice of every Filipino, anywhere in the world."
+      - name: Loudness check (ffmpeg volumedetect on tone.wav)
+        run: |
+          ffmpeg -i tone.wav -af volumedetect -f null - 2> loud.txt || true
+          echo "### Loudness (tone.wav)" >> $GITHUB_STEP_SUMMARY
+          grep -E "mean_volume|max_volume" loud.txt >> $GITHUB_STEP_SUMMARY || true
+      - name: Whisper CPU transcription test
+        run: |
+          python3 - <<'EOF' >> $GITHUB_STEP_SUMMARY
+          import time
+          from faster_whisper import WhisperModel
+          t0 = time.time()
+          model = WhisperModel("tiny", device="cpu", compute_type="int8")
+          segments, info = model.transcribe("speech.wav")
+          text = " ".join(s.text for s in segments).strip()
+          print("### Whisper transcript")
+          print(text)
+          print(f"Elapsed: {time.time()-t0:.1f}s on CPU (tiny model)")
+          EOF
+      - name: Verdict
+        run: echo "Engine proving run finished." >> $GITHUB_STEP_SUMMARY
